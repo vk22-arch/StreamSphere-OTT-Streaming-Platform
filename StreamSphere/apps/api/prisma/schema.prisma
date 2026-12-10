@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Role {
+  VIEWER
+  EDITOR
+  MEDIA_OPS
+  SUPPORT
+  ADMIN
+}
+enum ContentStatus {
+  DRAFT
+  PROCESSING
+  PUBLISHED
+  ARCHIVED
+}
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+model User {
+  id           String            @id @default(cuid())
+  email        String            @unique
+  name         String
+  passwordHash String
+  role         Role              @default(VIEWER)
+  createdAt    DateTime          @default(now())
+  subscription Subscription?
+  sessions     PlaybackSession[]
+  progress     WatchProgress[]
+  playlists    Playlist[]
+}
+model Content {
+  id          String          @id @default(cuid())
+  title       String
+  description String
+  genre       String
+  year        Int
+  durationSec Int
+  posterUrl   String
+  playbackUrl String
+  status      ContentStatus   @default(DRAFT)
+  isPremium   Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  assets      MediaAsset[]
+  progress    WatchProgress[]
+  playlistItems PlaylistItem[]
+  @@index([status, genre])
+}
+model MediaAsset {
+  id         String   @id @default(cuid())
+  contentId  String
+  content    Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  fileName   String
+  mimeType   String
+  sizeBytes  Int
+  storageKey String
+  createdAt  DateTime @default(now())
+}
+model ProcessingJob {
+  id             String    @id @default(cuid())
+  idempotencyKey String    @unique
+  contentId      String
+  status         JobStatus @default(QUEUED)
+  attempts       Int       @default(0)
+  error          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+model Subscription {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      String   @default("Premium")
+  status    String   @default("ACTIVE")
+  startsAt  DateTime @default(now())
+  endsAt    DateTime
+  updatedAt DateTime @updatedAt
+}
+model PlaybackSession {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentId String
+  tokenJti  String   @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, contentId])
+}
+model WatchProgress {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentId   String
+  content     Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  positionSec Int
+  updatedAt   DateTime @updatedAt
+  @@unique([userId, contentId])
+}
+model Playlist {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  items     PlaylistItem[]
+  createdAt DateTime       @default(now())
+}
+model PlaylistItem {
+  id         String   @id @default(cuid())
+  playlistId String
+  playlist   Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  contentId  String
+  content    Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  addedAt    DateTime @default(now())
+  @@unique([playlistId, contentId])
+}
